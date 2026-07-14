@@ -1,0 +1,10 @@
+{
+  "orderId": "ORD-1003",
+  "customerId": "CUST-03",
+  "customerName": "Ana",
+  "deliveryAddress": "Avenida Central, 45 - Porto, PT",
+  "paymentMethod": "pix",
+  "items": [
+    { "name": "Hamburguer Artesanal", "price": 18.0, "quantity": 1 }
+  ]
+}

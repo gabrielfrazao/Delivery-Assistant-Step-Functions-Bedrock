@@ -1,0 +1,80 @@
+<svg width="900" height="620" viewBox="0 0 900 620" xmlns="http://www.w3.org/2000/svg" role="img">
+  <title>Arquitetura do Delivery Assistant</title>
+  <desc>Diagrama mostrando duas maquinas de estado do Step Functions: processamento de pedidos e assistente de chat, ambas integradas a Lambda, DynamoDB, SNS e Amazon Bedrock.</desc>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="#5f5e5a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #2c2c2a; }
+    .title { font-size: 15px; font-weight: bold; }
+    .label { font-size: 12px; }
+    .sub { font-size: 11px; fill: #5f5e5a; }
+    .box { stroke-width: 1; rx: 8; }
+  </style>
+
+  <!-- Novo pedido -->
+  <rect x="30" y="40" width="160" height="50" rx="8" class="box" fill="#EEEDFE" stroke="#534AB7"/>
+  <text x="110" y="70" text-anchor="middle" class="label">Novo pedido (evento)</text>
+
+  <!-- Order Processing SM -->
+  <rect x="250" y="30" width="280" height="230" rx="12" class="box" fill="#E1F5EE" stroke="#0F6E56"/>
+  <text x="390" y="55" text-anchor="middle" class="title">OrderProcessingStateMachine</text>
+  <text x="390" y="72" text-anchor="middle" class="sub">Step Functions - Standard</text>
+
+  <rect x="270" y="85" width="110" height="40" rx="6" fill="#9FE1CB" stroke="#0F6E56"/>
+  <text x="325" y="109" text-anchor="middle" class="label">ValidateOrder</text>
+
+  <rect x="400" y="85" width="110" height="40" rx="6" fill="#9FE1CB" stroke="#0F6E56"/>
+  <text x="455" y="109" text-anchor="middle" class="label">ProcessPayment</text>
+
+  <rect x="270" y="140" width="110" height="40" rx="6" fill="#9FE1CB" stroke="#0F6E56"/>
+  <text x="325" y="164" text-anchor="middle" class="label">UpdateStatus</text>
+
+  <rect x="400" y="140" width="110" height="40" rx="6" fill="#9FE1CB" stroke="#0F6E56"/>
+  <text x="455" y="164" text-anchor="middle" class="label">NotifyCustomer</text>
+
+  <rect x="335" y="195" width="110" height="40" rx="6" fill="#5DCAA5" stroke="#0F6E56"/>
+  <text x="390" y="219" text-anchor="middle" class="label">BedrockPersonalize</text>
+
+  <!-- Chat SM -->
+  <rect x="250" y="330" width="280" height="180" rx="12" class="box" fill="#FAECE7" stroke="#993C1D"/>
+  <text x="390" y="355" text-anchor="middle" class="title">ChatAssistantStateMachine</text>
+  <text x="390" y="372" text-anchor="middle" class="sub">Step Functions - Express (Sync)</text>
+
+  <rect x="270" y="385" width="110" height="40" rx="6" fill="#F0997B" stroke="#993C1D"/>
+  <text x="325" y="409" text-anchor="middle" class="label">ChatRouter</text>
+
+  <rect x="400" y="385" width="110" height="40" rx="6" fill="#F0997B" stroke="#993C1D"/>
+  <text x="455" y="409" text-anchor="middle" class="label">ChatRespond</text>
+
+  <!-- Cliente / Function URL -->
+  <rect x="30" y="380" width="160" height="50" rx="8" class="box" fill="#FBEAF0" stroke="#993556"/>
+  <text x="110" y="402" text-anchor="middle" class="label">Cliente</text>
+  <text x="110" y="418" text-anchor="middle" class="sub">Lambda Function URL</text>
+
+  <!-- Serviços à direita -->
+  <rect x="640" y="40" width="220" height="50" rx="8" class="box" fill="#EEEDFE" stroke="#534AB7"/>
+  <text x="750" y="70" text-anchor="middle" class="label">Amazon Bedrock (Claude 3)</text>
+
+  <rect x="640" y="130" width="220" height="50" rx="8" class="box" fill="#E6F1FB" stroke="#185FA5"/>
+  <text x="750" y="160" text-anchor="middle" class="label">Amazon DynamoDB (Orders)</text>
+
+  <rect x="640" y="220" width="220" height="50" rx="8" class="box" fill="#FAEEDA" stroke="#854F0B"/>
+  <text x="750" y="250" text-anchor="middle" class="label">Amazon SNS (Notificacoes)</text>
+
+  <!-- Conexões -->
+  <line x1="190" y1="65" x2="248" y2="65" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1.2"/>
+  <line x1="390" y1="225" x2="750" y2="90" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1" stroke-dasharray="4 3"/>
+  <line x1="455" y1="180" x2="750" y2="155" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1" stroke-dasharray="4 3"/>
+  <line x1="455" y1="180" x2="750" y2="240" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1" stroke-dasharray="4 3"/>
+
+  <line x1="190" y1="405" x2="248" y2="405" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1.2"/>
+  <line x1="455" y1="385" x2="750" y2="180" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1" stroke-dasharray="4 3"/>
+  <line x1="455" y1="405" x2="750" y2="115" marker-end="url(#arrow)" stroke="#5f5e5a" stroke-width="1" stroke-dasharray="4 3"/>
+
+  <text x="450" y="545" text-anchor="middle" class="sub">Linhas tracejadas = chamadas a servicos gerenciados (Bedrock, DynamoDB, SNS)</text>
+</svg>

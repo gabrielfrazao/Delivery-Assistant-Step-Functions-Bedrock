@@ -1,0 +1,8 @@
+{
+  "orderId": "ORD-1002",
+  "customerId": "CUST-02",
+  "customerName": "Joao",
+  "deliveryAddress": "",
+  "paymentMethod": "credit_card",
+  "items": []
+}

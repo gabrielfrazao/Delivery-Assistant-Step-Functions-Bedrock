@@ -1,0 +1,11 @@
+{
+  "orderId": "ORD-1001",
+  "customerId": "CUST-01",
+  "customerName": "Marina",
+  "deliveryAddress": "Rua das Flores, 123 - Porto, PT",
+  "paymentMethod": "credit_card",
+  "items": [
+    { "name": "Pizza Margherita", "price": 12.5, "quantity": 1 },
+    { "name": "Refrigerante Lata", "price": 2.5, "quantity": 2 }
+  ]
+}

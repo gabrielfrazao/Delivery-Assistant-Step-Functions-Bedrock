@@ -1,0 +1,242 @@
+{
+  "Comment": "Delivery Assistant - Orquestracao do ciclo de vida do pedido",
+  "StartAt": "ValidateOrder",
+  "States": {
+    "ValidateOrder": {
+      "Type": "Task",
+      "Resource": "${ValidateOrderFunctionArn}",
+      "ResultPath": "$.validation",
+      "Retry": [
+        {
+          "ErrorEquals": ["States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Next": "IsOrderValid"
+    },
+    "IsOrderValid": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.validation.isValid",
+          "BooleanEquals": true,
+          "Next": "ProcessPayment"
+        }
+      ],
+      "Default": "NotifyInvalidOrder"
+    },
+    "NotifyInvalidOrder": {
+      "Type": "Task",
+      "Resource": "${NotifyCustomerFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "customerId.$": "$.customerId",
+        "message.$": "$.validation.reason",
+        "channel": "push"
+      },
+      "Next": "OrderRejected"
+    },
+    "OrderRejected": {
+      "Type": "Fail",
+      "Error": "InvalidOrder",
+      "Cause": "O pedido nao passou na validacao."
+    },
+    "ProcessPayment": {
+      "Type": "Task",
+      "Resource": "${ProcessPaymentFunctionArn}",
+      "ResultPath": "$.payment",
+      "Catch": [
+        {
+          "ErrorEquals": ["PaymentDeclinedError"],
+          "ResultPath": "$.paymentError",
+          "Next": "NotifyPaymentFailed"
+        }
+      ],
+      "Next": "IsPaymentApproved"
+    },
+    "IsPaymentApproved": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.payment.status",
+          "StringEquals": "approved",
+          "Next": "GenerateCustomerMessages"
+        }
+      ],
+      "Default": "NotifyPaymentFailed"
+    },
+    "NotifyPaymentFailed": {
+      "Type": "Task",
+      "Resource": "${NotifyCustomerFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "customerId.$": "$.customerId",
+        "message": "Nao foi possivel processar o pagamento do seu pedido. Tente novamente ou use outro metodo de pagamento.",
+        "channel": "push"
+      },
+      "Next": "PaymentRejected"
+    },
+    "PaymentRejected": {
+      "Type": "Fail",
+      "Error": "PaymentDeclined",
+      "Cause": "O pagamento do pedido foi recusado."
+    },
+    "GenerateCustomerMessages": {
+      "Type": "Parallel",
+      "ResultPath": "$.aiContent",
+      "Branches": [
+        {
+          "StartAt": "GeneratePersonalizedConfirmation",
+          "States": {
+            "GeneratePersonalizedConfirmation": {
+              "Type": "Task",
+              "Resource": "${BedrockPersonalizeFunctionArn}",
+              "Parameters": {
+                "task": "order_confirmation",
+                "orderId.$": "$.orderId",
+                "customerName.$": "$.customerName",
+                "items.$": "$.items"
+              },
+              "End": true
+            }
+          }
+        },
+        {
+          "StartAt": "GenerateUpsellSuggestion",
+          "States": {
+            "GenerateUpsellSuggestion": {
+              "Type": "Task",
+              "Resource": "${BedrockPersonalizeFunctionArn}",
+              "Parameters": {
+                "task": "upsell_suggestion",
+                "orderId.$": "$.orderId",
+                "items.$": "$.items"
+              },
+              "End": true
+            }
+          }
+        }
+      ],
+      "Next": "UpdateStatusConfirmed"
+    },
+    "UpdateStatusConfirmed": {
+      "Type": "Task",
+      "Resource": "${UpdateStatusFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "status": "CONFIRMED"
+      },
+      "ResultPath": null,
+      "Next": "NotifyConfirmation"
+    },
+    "NotifyConfirmation": {
+      "Type": "Task",
+      "Resource": "${NotifyCustomerFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "customerId.$": "$.customerId",
+        "message.$": "$.aiContent[0].message",
+        "extra.$": "$.aiContent[1].message",
+        "channel": "push"
+      },
+      "ResultPath": null,
+      "Next": "WaitPreparation"
+    },
+    "WaitPreparation": {
+      "Type": "Wait",
+      "Seconds": 30,
+      "Next": "UpdateStatusPreparing"
+    },
+    "UpdateStatusPreparing": {
+      "Type": "Task",
+      "Resource": "${UpdateStatusFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "status": "PREPARING"
+      },
+      "ResultPath": null,
+      "Next": "WaitDispatch"
+    },
+    "WaitDispatch": {
+      "Type": "Wait",
+      "Seconds": 30,
+      "Next": "UpdateStatusOutForDelivery"
+    },
+    "UpdateStatusOutForDelivery": {
+      "Type": "Task",
+      "Resource": "${UpdateStatusFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "status": "OUT_FOR_DELIVERY"
+      },
+      "ResultPath": null,
+      "Next": "GenerateEtaMessage"
+    },
+    "GenerateEtaMessage": {
+      "Type": "Task",
+      "Resource": "${BedrockPersonalizeFunctionArn}",
+      "Parameters": {
+        "task": "delivery_eta",
+        "orderId.$": "$.orderId",
+        "customerName.$": "$.customerName"
+      },
+      "ResultPath": "$.etaMessage",
+      "Next": "NotifyOutForDelivery"
+    },
+    "NotifyOutForDelivery": {
+      "Type": "Task",
+      "Resource": "${NotifyCustomerFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "customerId.$": "$.customerId",
+        "message.$": "$.etaMessage.message",
+        "channel": "push"
+      },
+      "ResultPath": null,
+      "Next": "WaitDelivery"
+    },
+    "WaitDelivery": {
+      "Type": "Wait",
+      "Seconds": 30,
+      "Next": "UpdateStatusDelivered"
+    },
+    "UpdateStatusDelivered": {
+      "Type": "Task",
+      "Resource": "${UpdateStatusFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "status": "DELIVERED"
+      },
+      "ResultPath": null,
+      "Next": "GenerateThankYouMessage"
+    },
+    "GenerateThankYouMessage": {
+      "Type": "Task",
+      "Resource": "${BedrockPersonalizeFunctionArn}",
+      "Parameters": {
+        "task": "thank_you",
+        "orderId.$": "$.orderId",
+        "customerName.$": "$.customerName"
+      },
+      "ResultPath": "$.thankYouMessage",
+      "Next": "NotifyDelivered"
+    },
+    "NotifyDelivered": {
+      "Type": "Task",
+      "Resource": "${NotifyCustomerFunctionArn}",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "customerId.$": "$.customerId",
+        "message.$": "$.thankYouMessage.message",
+        "channel": "push"
+      },
+      "ResultPath": null,
+      "Next": "OrderCompleted"
+    },
+    "OrderCompleted": {
+      "Type": "Succeed"
+    }
+  }
+}

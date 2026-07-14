@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_call: {}   # permite que deploy.yml reutilize este workflow como job
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias de teste
+        run: pip install -r requirements-dev.txt
+
+      - name: Rodar testes unitarios
+        run: python -m pytest
+
+      - name: Instalar AWS SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: Validar template SAM (sintaxe)
+        run: sam validate --lint --region us-east-1
+
+      - name: Build (garante que as Lambdas empacotam corretamente)
+        run: sam build

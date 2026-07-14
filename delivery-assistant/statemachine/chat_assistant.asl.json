@@ -1,0 +1,57 @@
+{
+  "Comment": "Delivery Assistant - Chat de atendimento com roteamento via LLM (Express Sync)",
+  "StartAt": "ClassifyIntent",
+  "States": {
+    "ClassifyIntent": {
+      "Type": "Task",
+      "Resource": "${ChatRouterFunctionArn}",
+      "Parameters": {
+        "message.$": "$.message",
+        "orderId.$": "$.orderId"
+      },
+      "ResultPath": "$.intent",
+      "Next": "IsOrderStatusIntent"
+    },
+    "IsOrderStatusIntent": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.intent.name",
+          "StringEquals": "order_status",
+          "Next": "FetchOrderStatus"
+        }
+      ],
+      "Default": "GenerateGenericAnswer"
+    },
+    "FetchOrderStatus": {
+      "Type": "Task",
+      "Resource": "${ChatRespondFunctionArn}",
+      "Parameters": {
+        "mode": "order_status",
+        "orderId.$": "$.orderId",
+        "message.$": "$.message"
+      },
+      "ResultPath": "$.response",
+      "Next": "Done"
+    },
+    "GenerateGenericAnswer": {
+      "Type": "Task",
+      "Resource": "${ChatRespondFunctionArn}",
+      "Parameters": {
+        "mode": "generic",
+        "orderId.$": "$.orderId",
+        "message.$": "$.message"
+      },
+      "ResultPath": "$.response",
+      "Next": "Done"
+    },
+    "Done": {
+      "Type": "Pass",
+      "Parameters": {
+        "orderId.$": "$.orderId",
+        "answer.$": "$.response.message"
+      },
+      "End": true
+    }
+  }
+}

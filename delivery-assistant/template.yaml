@@ -1,0 +1,197 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Delivery Assistant - Orquestracao de pedidos com AWS Step Functions
+  e personalizacao/atendimento com Amazon Bedrock.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 15
+    MemorySize: 256
+    Tracing: Active
+
+Parameters:
+  BedrockFastModelId:
+    Type: String
+    Default: anthropic.claude-3-haiku-20240307-v1:0
+    Description: Modelo Bedrock usado para tarefas curtas/rapidas (roteamento, mensagens curtas)
+  BedrockQualityModelId:
+    Type: String
+    Default: anthropic.claude-3-sonnet-20240229-v1:0
+    Description: Modelo Bedrock usado para respostas finais ao cliente
+
+Resources:
+
+  ## ---------- Dados ----------
+  OrdersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-orders"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: orderId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: orderId
+          KeyType: HASH
+
+  NotificationsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-notifications"
+
+  ## ---------- Funcoes Lambda ----------
+  ValidateOrderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/validate_order/
+      Handler: app.handler
+
+  ProcessPaymentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/process_payment/
+      Handler: app.handler
+
+  BedrockPersonalizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/bedrock_personalize/
+      Handler: app.handler
+      Environment:
+        Variables:
+          BEDROCK_MODEL_ID: !Ref BedrockFastModelId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: "*"
+
+  UpdateStatusFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/update_status/
+      Handler: app.handler
+      Environment:
+        Variables:
+          ORDERS_TABLE_NAME: !Ref OrdersTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref OrdersTable
+
+  NotifyCustomerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/notify_customer/
+      Handler: app.handler
+      Environment:
+        Variables:
+          NOTIFICATIONS_TOPIC_ARN: !Ref NotificationsTopic
+      Policies:
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt NotificationsTopic.TopicName
+
+  ChatRouterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/chat_router/
+      Handler: app.handler
+      Environment:
+        Variables:
+          BEDROCK_ROUTER_MODEL_ID: !Ref BedrockFastModelId
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: "*"
+
+  ChatRespondFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/chat_respond/
+      Handler: app.handler
+      Environment:
+        Variables:
+          ORDERS_TABLE_NAME: !Ref OrdersTable
+          BEDROCK_RESPOND_MODEL_ID: !Ref BedrockQualityModelId
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref OrdersTable
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource: "*"
+
+  ChatEntrypointFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/functions/chat_entrypoint/
+      Handler: app.handler
+      Environment:
+        Variables:
+          CHAT_STATE_MACHINE_ARN: !Ref ChatAssistantStateMachine
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: states:StartSyncExecution
+              Resource: !Ref ChatAssistantStateMachine
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  ## ---------- Step Functions ----------
+  OrderProcessingStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "${AWS::StackName}-order-processing"
+      Type: STANDARD
+      DefinitionUri: statemachine/order_processing.asl.json
+      DefinitionSubstitutions:
+        ValidateOrderFunctionArn: !GetAtt ValidateOrderFunction.Arn
+        ProcessPaymentFunctionArn: !GetAtt ProcessPaymentFunction.Arn
+        BedrockPersonalizeFunctionArn: !GetAtt BedrockPersonalizeFunction.Arn
+        UpdateStatusFunctionArn: !GetAtt UpdateStatusFunction.Arn
+        NotifyCustomerFunctionArn: !GetAtt NotifyCustomerFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ValidateOrderFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ProcessPaymentFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref BedrockPersonalizeFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref UpdateStatusFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref NotifyCustomerFunction
+
+  ChatAssistantStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "${AWS::StackName}-chat-assistant"
+      Type: EXPRESS
+      DefinitionUri: statemachine/chat_assistant.asl.json
+      DefinitionSubstitutions:
+        ChatRouterFunctionArn: !GetAtt ChatRouterFunction.Arn
+        ChatRespondFunctionArn: !GetAtt ChatRespondFunction.Arn
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ChatRouterFunction
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ChatRespondFunction
+
+Outputs:
+  OrderProcessingStateMachineArn:
+    Description: ARN da state machine de processamento de pedidos
+    Value: !Ref OrderProcessingStateMachine
+
+  ChatAssistantStateMachineArn:
+    Description: ARN da state machine (Express Sync) do assistente de chat
+    Value: !Ref ChatAssistantStateMachine
+
+  ChatAssistantFunctionUrl:
+    Description: URL para conversar com o assistente de delivery
+    Value: !GetAtt ChatEntrypointFunctionUrl.FunctionUrl
+
+  OrdersTableName:
+    Description: Nome da tabela DynamoDB de pedidos
+    Value: !Ref OrdersTable
